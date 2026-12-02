@@ -466,7 +466,7 @@ class QtMapPickerTests(unittest.TestCase):
         viewport = picker.canvas._x, picker.canvas._y, picker.canvas._zoom
         styles = []
         picker.mapStyleChanged.connect(styles.append)
-        picker.style_box.setCurrentIndex(picker.style_box.findData("plain"))
+        picker.venues.set_map_style("plain")
         self.assertTrue(loader.closed)
         self.assertIsNone(picker.canvas._loader)
         self.assertFalse(picker.canvas._attribution.isVisible())

@@ -21,6 +21,7 @@ print(f"iOSRealRun build: {build_id}", flush=True)
 route_files = ("ZJGEast.txt", "ZJGWest.txt", "YuQuan.txt", "HaiNing.txt", "XiXi.txt")
 data = [(str(project / "routes" / filename), "routes") for filename in route_files]
 data += [(str(project / "config.example.yaml"), ".")]
+data += [(str(project / "assets" / "venues" / "boundaries.json"), "assets/venues")]
 # Local compatibility builds can include images already supplied by the user.
 # These Apple assets are optional and are not tracked in the source repository.
 legacy_images = project / "DeveloperDiskImage"
