@@ -47,18 +47,24 @@ class Venue:
         return [mark.location for mark in self.landmarks]
 
 
+def _has_registered_outline(venue, alignment_dir):
+    if len(venue.outline) < 3:
+        return False
+    try:
+        Registration(venue.landmarks, read_locations(venue, alignment_dir)).ring(venue)
+    except ValueError:
+        return False
+    return True
+
+
 def merge_venues(base, overrides, alignment_dir=None):
-    """Keep existing geometry and route aliases when a catalogue is incomplete."""
+    """Keep usable geometry and route aliases while allowing unfinished venues to improve."""
     venues = {v.title: v for v in base}
     for venue in overrides:
         previous = venues.get(venue.title)
-        if previous:
-            if len(venue.outline) < 3 or len(venue.landmarks) < 3:
-                continue
-            try:
-                Registration(venue.landmarks, read_locations(venue, alignment_dir)).ring(venue)
-            except ValueError:
-                continue
+        if (previous and _has_registered_outline(previous, alignment_dir)
+                and not _has_registered_outline(venue, alignment_dir)):
+            continue
         if previous and not venue.routes:
             venue = replace(venue, routes=previous.routes)
         venues[venue.title] = venue

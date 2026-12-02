@@ -122,6 +122,31 @@ class VenueOverlayTests(unittest.TestCase):
         self.assertEqual(layer.entries[venue.title].routes, venue.routes)
         self.assertEqual(preview.venue_outline, ring)
 
+    def test_import_can_complete_a_placeholder_venue_and_align_it(self):
+        venue = example()
+        preview = MapPreview(load_tiles=False)
+        self.addCleanup(preview.close)
+        layer = VenueOverlay(preview, (Venue(venue.title, venue.routes),), self.folder)
+        self.addCleanup(layer.close)
+        row = {"title": venue.title, "outline": venue.outline,
+               "landmarks": [{"name": m.name, "pixel": m.pixel} for m in venue.landmarks]}
+        (self.folder / "boundaries.json").write_text(json.dumps([row]), encoding="utf-8")
+        with patch("iosrealrun.venue_overlay.QFileDialog.getExistingDirectory", return_value=str(self.folder)):
+            layer._import_folder()
+        self.assertEqual(layer.title, venue.title)
+        self.assertEqual(layer.selected.outline, venue.outline)
+        self.assertEqual(layer.selected.routes, venue.routes)
+        self.assertFalse(preview.venue_outline)
+        dialog = layer.open_alignment()
+        self.app.processEvents()
+        for point in venue.base_locations():
+            dialog.place(point)
+        self.assertTrue(dialog.save_button.isEnabled())
+        dialog.save()
+        self.assertEqual(preview.venue_outline, Registration(venue.landmarks, venue.base_locations()).ring(venue))
+        self.app.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
     def test_registration_is_independent_of_pixel_scale(self):
         venue = example(dateline=True)
         expected = Registration(venue.landmarks, venue.base_locations()).ring(venue)
