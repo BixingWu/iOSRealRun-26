@@ -28,7 +28,7 @@ from iosrealrun.desktop_routes import (
 from iosrealrun.paths import BUNDLED_ROUTES as ROUTES, RESOURCE_ROOT, bundled_route, resolve_route
 from iosrealrun.qt_controls import CheckBox, ComboBox
 from iosrealrun.qt_lettering import LetteringLap
-from iosrealrun.qt_map_picker import DEFAULT_STYLE, MAP_STYLES, MapPreview, open_map_picker
+from iosrealrun.qt_map_picker import DEFAULT_STYLE, MapPreview, open_map_picker
 from iosrealrun.route_drawing import SHAPES
 from iosrealrun.venue_overlay import VenueOverlay
 
@@ -499,19 +499,10 @@ class Desktop(QMainWindow):
         self.preview_name = label("路线预览", "previewTitle")
         self.preview_name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(self.preview_name, 1)
-        self.map_style_box = ComboBox()
-        self.map_style_box.setAccessibleName("底图样式")
-        self.map_style_box.setToolTip("切换底图样式")
-        for style_id, name in MAP_STYLES.items():
-            self.map_style_box.addItem(name, style_id)
-        self.map_style_box.setCurrentIndex(self.map_style_box.findData(DEFAULT_STYLE))
-        toolbar.addWidget(self.map_style_box)
-        self.canvas = MapPreview(load_tiles=self.load_tiles, style=self.map_style_box.currentData())
+        self.canvas = MapPreview(load_tiles=self.load_tiles, style=DEFAULT_STYLE)
         self.venues = VenueOverlay(self.canvas)
-        context.addWidget(self.venues)
+        toolbar.addWidget(self.venues)
         self.canvas.changed.connect(self.update_map_status)
-        self.map_style_box.currentIndexChanged.connect(
-            lambda: self.canvas.set_map_style(self.map_style_box.currentData()))
         self.preview_button = button("本地预演", self.toggle_local_preview)
         toolbar.addWidget(self.preview_button)
         self.canvas.previewChanged.connect(self.update_local_preview)
@@ -767,13 +758,14 @@ class Desktop(QMainWindow):
             self.venues.copy_view(dialog.venues)
 
         dialog = open_map_picker(self, reference, apply,
-                                 style=self.map_style_box.currentData(), load_tiles=self.load_tiles,
+                                 style=self.canvas.map_style, load_tiles=self.load_tiles,
                                  venues=self.venues.entries.values(), field_angle=self.drawing_field_angle,
                                  draft_dir=self.draft_dir, venue_name=self.route_name, alignment_dir=self.venues.alignment_dir)
         dialog.venues.copy_view(self.venues, focus_venue=True)
         dialog.venues.alignmentChanged.connect(self.venues.reload_alignment)
-        dialog.mapStyleChanged.connect(
-            lambda style: self.map_style_box.setCurrentIndex(self.map_style_box.findData(style)))
+        dialog.mapStyleChanged.connect(self.venues.set_map_style)
+        dialog.venues.visibilityChanged.connect(self.venues._visible)
+        self.venues.visibilityChanged.connect(dialog.venues._visible)
         return dialog
 
     def browse_route(self):
@@ -1191,6 +1183,7 @@ def self_test(window):
     from mapbox_vector_tile import decode
     from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
     from iosrealrun.desktop_device import Device
+    from iosrealrun.venue_registration import load_venues, Registration
 
     if UserspaceRsdTunnel is None:
         raise RuntimeError("Cannot import the device tunnel.")
@@ -1200,11 +1193,25 @@ def self_test(window):
         raise RuntimeError("The Windows taskbar icon sizes are missing.")
     if decode(b""):
         raise RuntimeError("Expected an empty vector tile to have no map layers.")
-    for path in ROUTES.values():
+    bundled_venues = load_venues(RESOURCE_ROOT / "assets" / "venues")
+    for name, path in ROUTES.items():
+        venue = next((v for v in bundled_venues if name in v.routes), None)
+        if not venue or not Registration(venue.landmarks, venue.base_locations()).ring(venue):
+            raise RuntimeError(f"The bundled venue boundary for {name} is missing.")
         if not window.open_route(bundled_route(path), default_system="bd09", remember=False) or not window.distance:
             raise RuntimeError(f"Cannot load bundled route {path}.")
         if not window.closed.isChecked():
             raise RuntimeError(f"Bundled route {path} did not load as a closed route.")
+        if not window.canvas.venue_outline:
+            raise RuntimeError(f"The bundled route {path} has no visible venue boundary.")
+    window.venues._build_menu()
+    visible = next(a for a in window.venues.menu().actions() if a.text() == "显示红框")
+    visible.trigger()
+    if window.canvas.venue_outline:
+        raise RuntimeError("The map menu did not hide the venue boundary.")
+    visible.trigger()
+    if not window.canvas.venue_outline:
+        raise RuntimeError("The map menu did not restore the venue boundary.")
     window.laps.setText("0")
     if window.duration_text.text() != "持续" or window.start_button.isEnabled():
         raise RuntimeError("No-device controls are not in their expected state.")

@@ -37,6 +37,7 @@ from iosrealrun.desktop_routes import MAX_ROUTE_POINTS, last_route_path
 from iosrealrun.drawing_drafts import DrawingDraft, draft_catalog, load_draft, save_draft
 from iosrealrun.qt_controls import CheckBox, ComboBox
 from iosrealrun.qt_lettering import LetteringLap
+from iosrealrun.map_styles import DEFAULT_STYLE, MAP_STYLES
 from iosrealrun.route_drawing import LETTERING_STROKES, SHAPES, shape_layout, smooth_route, track_angle
 from iosrealrun.venue_overlay import VenueOverlay
 from iosrealrun.map_picker import (
@@ -61,9 +62,6 @@ MAX_IMAGE_TILES = 72
 DENSE_ROUTE_POINTS = 512
 STROKE_CHUNK_SEGMENTS = 128
 MAX_ROUTE_LAYER_PIXELS = 4 * 1024 * 1024
-DEFAULT_STYLE = "city"
-MAP_STYLES = {"city": "城市街图", "light": "清爽", "street": "街道", "dark": "夜色",
-              "osm": "经典街图", "plain": "纯轨迹"}
 OSM_CREDIT = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
 VECTOR_CREDIT = ('<a href="https://openfreemap.org/">OpenFreeMap</a> · '
                  '<a href="https://openmaptiles.org/">© OpenMapTiles</a> · ' + OSM_CREDIT)
@@ -1082,13 +1080,6 @@ class MapPicker(QDialog):
         self.hint.setObjectName("mapHint")
         self.hint.setWordWrap(True)
         toolbar.addWidget(self.hint, 1)
-        self.style_box = ComboBox(self)
-        self.style_box.setAccessibleName("地图样式")
-        self.style_box.setToolTip("地图样式")
-        for style_id, name in MAP_STYLES.items():
-            self.style_box.addItem(name, style_id)
-        self.style_box.setCurrentIndex(self.style_box.findData(style))
-        toolbar.addWidget(self.style_box)
         self.go_button = QPushButton("定位到…", self)
         self.go_button.setAutoDefault(False)
         self.go_button.clicked.connect(self._toggle_coordinates)
@@ -1118,6 +1109,7 @@ class MapPicker(QDialog):
         self.canvas = _MapCanvas(self, initial_points, closed, load_tiles, style=style, field_angle=field_angle)
         self.venues = VenueOverlay(self.canvas, venues, alignment_dir)
         toolbar.insertWidget(1, self.venues)
+        self.venues.mapStyleChanged.connect(self.mapStyleChanged)
         tools = QHBoxLayout()
         self.shape_box = ComboBox(self)
         self.shape_box.setAccessibleName("绘制方式")
@@ -1157,7 +1149,6 @@ class MapPicker(QDialog):
         tools.addWidget(self.reference_box)
         tools.addStretch()
         layout.addLayout(tools)
-        self.style_box.currentIndexChanged.connect(self._select_style)
         layout.addWidget(self.canvas, 1)
 
         footer = QHBoxLayout()
@@ -1191,11 +1182,6 @@ class MapPicker(QDialog):
         available = screen.availableGeometry()
         self.resize(min(870, max(400, available.width() - 50)), min(620, max(290, available.height() - 55)))
         self.canvas.setFocus()
-
-    def _select_style(self, index):
-        style = self.style_box.itemData(index)
-        self.canvas.set_map_style(style)
-        self.mapStyleChanged.emit(style)
 
     def _update_direction_hint(self):
         follows_track = self.canvas.field_angle is not None

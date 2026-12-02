@@ -7,12 +7,12 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from iosrealrun.map_picker import _project, _unproject
-from iosrealrun.paths import RESOURCE_ROOT
+from iosrealrun.paths import BUNDLED_ROUTES, RESOURCE_ROOT
 from iosrealrun.qt_desktop import Desktop
 from iosrealrun.qt_map_picker import MapPreview
 from iosrealrun.venue_overlay import VenueOverlay
@@ -34,11 +34,98 @@ class VenueOverlayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        cls.app.setStyle("Fusion")
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
+
+    def test_clean_install_has_boundaries_for_all_bundled_routes(self):
+        with patch("iosrealrun.venue_registration.config_directory", return_value=self.folder):
+            venues = load_venues()
+        self.assertEqual(len(venues), 6)
+        for name in BUNDLED_ROUTES:
+            with self.subTest(route=name):
+                venue = next(v for v in venues if name in v.routes)
+                self.assertGreaterEqual(len(Registration(venue.landmarks, venue.base_locations()).ring(venue)), 4)
+
+    def test_local_catalog_does_not_erase_bundled_geometry_or_route_aliases(self):
+        with patch("iosrealrun.venue_registration.config_directory", return_value=self.folder):
+            original = load_venues()[0]
+            local = self.folder / "场地参考"
+            local.mkdir()
+            (local / "index.json").write_text(json.dumps([{"title": original.title}]), encoding="utf-8")
+            self.assertEqual(load_venues()[0], original)
+            venue = example()
+            row = {"title": original.title, "outline": venue.outline, "landmarks": [
+                {"name": m.name, "pixel": m.pixel, "wgs84": [m.location["lng"], m.location["lat"]]}
+                for m in venue.landmarks]}
+            (local / "boundaries.json").write_text(json.dumps([row]), encoding="utf-8")
+            overridden = load_venues()[0]
+            self.assertEqual(overridden.routes, original.routes)
+            self.assertEqual(overridden.outline, venue.outline)
+
+    def click_menu_item(self, layer, text):
+        menu = layer.menu()
+        menu.popup(layer.mapToGlobal(QPoint(0, layer.height())))
+        self.app.processEvents()
+        action = next(a for a in menu.actions() if a.text() == text)
+        self.assertTrue(action.isEnabled())
+        QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+        self.app.processEvents()
+
+    def test_map_menu_toggles_red_frame_and_keeps_both_windows_in_sync(self):
+        venue = example()
+        with (patch("iosrealrun.venue_overlay.load_venues", return_value=(venue, Venue("待补"))),
+              patch("iosrealrun.qt_desktop.read_settings", return_value=({}, RESOURCE_ROOT, ""))):
+            window = Desktop(discover=False)
+        self.addCleanup(window.close)
+        window.venues.alignment_dir = self.folder
+        window.show()
+        self.app.processEvents()
+        route = list(window.display_points)
+        ring = list(window.canvas.venue_outline)
+        self.assertTrue(ring)
+        self.assertEqual(window.venues.text(), "城市街图")
+        self.click_menu_item(window.venues, "夜色")
+        self.assertEqual(window.canvas.map_style, "dark")
+        self.assertEqual(window.canvas.venue_outline, ring)
+        self.click_menu_item(window.venues, "显示红框")
+        self.assertFalse(window.canvas.venue_outline)
+        self.assertEqual(window.canvas.map_style, "dark")
+        editor = window.pick_route()
+        self.app.processEvents()
+        self.assertFalse(editor.canvas.venue_outline)
+        self.click_menu_item(editor.venues, "显示红框")
+        self.assertEqual(editor.canvas.venue_outline, ring)
+        self.assertEqual(window.canvas.venue_outline, ring)
+        self.click_menu_item(editor.venues, "街道")
+        self.assertEqual(window.canvas.map_style, "street")
+        self.assertEqual(window.venues.text(), "街道")
+        editor.venues._build_menu()
+        settings = next(a.menu() for a in editor.venues.menu().actions() if a.text() == "红框设置")
+        choose = next(a.menu() for a in settings.actions() if a.text() == "选择场地")
+        self.assertEqual([a.text() for a in choose.actions()], [venue.title])
+        self.click_menu_item(editor.venues, "显示红框")
+        editor.reject()
+        self.app.processEvents()
+        self.assertFalse(window.canvas.venue_outline)
+        self.assertEqual(window.display_points, route)
+
+    def test_missing_venue_data_offers_import_without_disabled_controls(self):
+        preview = MapPreview(load_tiles=False, style="plain")
+        self.addCleanup(preview.close)
+        layer = VenueOverlay(preview, (Venue("待补"),), self.folder)
+        self.addCleanup(layer.close)
+        layer._build_menu()
+        actions = [a for a in layer.menu().actions() if not a.isSeparator()]
+        self.assertTrue(all(a.isEnabled() for a in actions))
+        self.assertNotIn("显示红框", [a.text() for a in actions])
+        self.assertNotIn("红框设置", [a.text() for a in actions])
+        with patch("iosrealrun.venue_overlay.QFileDialog.getExistingDirectory", return_value="") as choose:
+            next(a for a in actions if a.text() == "导入场地红框…").trigger()
+        choose.assert_called_once()
 
     def test_registration_preserves_notches_across_the_date_line(self):
         venue = example(dateline=True)

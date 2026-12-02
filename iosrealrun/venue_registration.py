@@ -3,12 +3,12 @@
 import hashlib
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from iosrealrun.desktop_routes import MAX_ROUTE_BYTES, last_route_path, write_route_json
 from iosrealrun.map_picker import MAX_LATITUDE, TILE_SIZE, _project, _unproject, _wrapped_delta
-from iosrealrun.paths import config_directory
+from iosrealrun.paths import RESOURCE_ROOT, config_directory
 
 
 def _pair(value):
@@ -48,7 +48,17 @@ class Venue:
 
 
 def load_venues(directory=None):
-    folder = Path(directory) if directory is not None else config_directory() / "场地参考"
+    if directory is None:
+        venues = {v.title: v for v in load_venues(RESOURCE_ROOT / "assets" / "venues")}
+        for venue in load_venues(config_directory() / "场地参考"):
+            previous = venues.get(venue.title)
+            if previous and not venue.outline:
+                continue
+            if previous and not venue.routes:
+                venue = replace(venue, routes=previous.routes)
+            venues[venue.title] = venue
+        return tuple(venues.values())
+    folder = Path(directory)
     venues = {}
     for filename in ("index.json", "boundaries.json"):
         try:

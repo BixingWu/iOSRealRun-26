@@ -120,15 +120,13 @@ window.close()
     def test_editor_and_preview_share_style_without_changing_route(self):
         window = self.make_window()
         route = list(window.display_points)
-        style_box = window.map_style_box
-        style_box.setCurrentIndex(style_box.findData("dark"))
+        window.venues.set_map_style("dark")
         picker = window.pick_route()
         self.application.processEvents()
-        editor_box = next(box for box in picker.findChildren(QComboBox) if box.findData("light") >= 0)
-        self.assertEqual(editor_box.currentData(), "dark")
-        editor_box.setCurrentIndex(editor_box.findData("street"))
+        self.assertEqual(picker.canvas.map_style, "dark")
+        picker.venues.set_map_style("street")
         picker.reject()
-        self.assertEqual(style_box.currentData(), "street")
+        self.assertEqual(window.canvas.map_style, "street")
         self.assertEqual(window.display_points, route)
 
     def test_local_preview_varies_on_screen_without_a_device(self):
@@ -244,7 +242,7 @@ window.close()
 
     def test_drawing_templates_apply_to_the_desktop_with_their_closure(self):
         window = self.make_window()
-        self.assertEqual(window.map_style_box.currentData(), "city")
+        self.assertEqual(window.canvas.map_style, "city")
         for kind, title, closed in (("ikun", "连笔 IKUN", False), ("gem", "G.E.M.（解解）", False),
                                     ("heart", "爱心", True)):
             picker = window.pick_route()

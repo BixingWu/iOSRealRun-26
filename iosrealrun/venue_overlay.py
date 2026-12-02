@@ -1,19 +1,23 @@
-"""Venue selection shared by the route editor and the replay map."""
+"""Map styles and venue outlines shared by the route editor and replay map."""
 
 from pathlib import Path
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QMenu, QPushButton, QFileDialog
+from PySide6.QtGui import QActionGroup
+from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QFileDialog
 
 from iosrealrun.map_picker import TILE_SIZE, _project, _wrapped_delta
+from iosrealrun.map_styles import MAP_STYLES
 from iosrealrun.venue_registration import Registration, load_venues, read_locations
 
 
 class VenueOverlay(QPushButton):
     alignmentChanged = Signal(str)
+    mapStyleChanged = Signal(str)
+    visibilityChanged = Signal(bool)
 
     def __init__(self, canvas, venues=None, alignment_dir=None):
-        super().__init__("场地范围")
+        super().__init__()
         self.canvas = canvas
         self.alignment_dir = alignment_dir
         self.entries = {v.title: v for v in (load_venues() if venues is None else venues)}
@@ -21,9 +25,11 @@ class VenueOverlay(QPushButton):
         self.show_outline = True
         self.ring = []
         self.note = ""
-        self.setAccessibleName("场地范围与对齐设置")
+        self.setAccessibleName("地图与红框")
         self.setAutoDefault(False)
+        self._style_actions = QActionGroup(self)
         menu = QMenu(self)
+        menu.setFont(QApplication.font())
         menu.aboutToShow.connect(self._build_menu)
         self.setMenu(menu)
         self.refresh()
@@ -46,7 +52,15 @@ class VenueOverlay(QPushButton):
     def refresh(self, *, fit=False):
         self.ring, self.note = self._geometry(self.selected) if self.selected else ([], "请选择场地")
         self.canvas.set_venue_outline(self.ring if self.show_outline else [], fit=fit)
-        self.setToolTip(" · ".join(filter(None, (self.title, self.note))))
+        self.setText(MAP_STYLES[self.canvas.map_style])
+        self.setToolTip("切换地图样式，显示或隐藏场地红框")
+
+    def set_map_style(self, style):
+        if style == self.canvas.map_style:
+            return
+        self.canvas.set_map_style(style)
+        self.setText(MAP_STYLES[style])
+        self.mapStyleChanged.emit(style)
 
     def select_route(self, name, points=(), *, fit=False):
         self.selected = next((v for v in self.entries.values() if name == v.title or name in v.routes), None)
@@ -73,44 +87,52 @@ class VenueOverlay(QPushButton):
 
     def _choose(self, venue):
         self.selected = venue
+        was_visible = self.show_outline
         self.show_outline = True
         self.refresh()
+        if not was_visible:
+            self.visibilityChanged.emit(True)
         if self.ring:
             self.canvas.frame_landmarks(self.ring)
         elif venue.center:
             self.canvas.center_on(venue.center)
 
     def _visible(self, value):
+        if value == self.show_outline:
+            return
         self.show_outline = value
         self.refresh()
+        self.visibilityChanged.emit(value)
 
     def _build_menu(self):
         menu = self.menu()
         menu.clear()
-        if self.selected:
-            menu.addAction(self.title + " · " + self.note).setEnabled(False)
-            if self.selected.credit:
-                menu.addAction(self.selected.credit).setEnabled(False)
-        visible = menu.addAction("显示红色参考范围")
-        visible.setCheckable(True)
-        visible.setChecked(self.show_outline and bool(self.ring))
-        visible.setEnabled(bool(self.ring))
-        visible.triggered.connect(self._visible)
-        full = menu.addAction("全览场地范围")
-        full.setEnabled(bool(self.ring))
-        full.triggered.connect(lambda: self._choose(self.selected))
-        choose = menu.addMenu("选择场地")
-        choose.setEnabled(bool(self.entries))
-        for venue in self.entries.values():
-            action = choose.addAction(venue.title if venue.outline else venue.title + "（待补轮廓）")
+        for style, title in MAP_STYLES.items():
+            action = menu.addAction(title)
+            self._style_actions.addAction(action)
+            action.setCheckable(True)
+            action.setChecked(style == self.canvas.map_style)
+            action.triggered.connect(lambda checked=False, value=style: self.set_map_style(value))
+        menu.addSeparator()
+        if self.ring:
+            visible = menu.addAction("显示红框")
+            visible.setCheckable(True)
+            visible.setChecked(self.show_outline)
+            visible.setToolTip(" · ".join(filter(None, (self.title, self.note, self.selected.credit))))
+            visible.triggered.connect(self._visible)
+        available = [v for v in self.entries.values() if len(v.outline) >= 3 and len(v.landmarks) >= 3]
+        settings = menu.addMenu("红框设置") if available else menu
+        choose = settings.addMenu("选择场地") if available else None
+        for venue in available:
+            action = choose.addAction(venue.title)
             action.setCheckable(True)
             action.setChecked(venue == self.selected)
             action.triggered.connect(lambda checked=False, v=venue: self._choose(v))
-        adjust = menu.addAction("对齐地标…")
-        adjust.setEnabled(bool(self.selected and self.selected.outline and len(self.selected.landmarks) >= 3))
-        adjust.triggered.connect(self.open_alignment)
-        menu.addSeparator()
-        menu.addAction("打开场地数据目录…").triggered.connect(self._import_folder)
+        if self.selected in available:
+            settings.addAction("对齐地标…").triggered.connect(self.open_alignment)
+        if available:
+            settings.addSeparator()
+        settings.addAction("导入场地红框…").triggered.connect(self._import_folder)
 
     def _import_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "选择含 boundaries.json 的场地目录")

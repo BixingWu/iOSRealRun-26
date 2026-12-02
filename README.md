@@ -10,17 +10,17 @@
 
 ## 下载
 
-**[下载桌面版 v0.2.0-beta.5](https://github.com/BixingWu/iOSRealRun/releases/tag/v0.2.0-beta.5)**
+**[下载桌面版 v0.2.0-beta.6](https://github.com/BixingWu/iOSRealRun/releases/tag/v0.2.0-beta.6)**
 
 | 平台 | 下载 | 启动方式 |
 | --- | --- | --- |
-| Windows x64 | [ZIP](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.5/iOSRealRun-Windows-x64.zip) | 完整解压，打开 `iOSRealRun/iOSRealRun.exe`。 |
-| macOS 15+ · Apple Silicon | [ZIP](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.5/iOSRealRun-macOS-arm64.zip) | 解压后打开 `iOSRealRun.app`。 |
-| Ubuntu 22.04 / 24.04 · x64 | [tar.gz](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.5/iOSRealRun-Linux-x64.tar.gz) | 解压后运行 `iOSRealRun/iOSRealRun`。 |
+| Windows x64 | [ZIP](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.6/iOSRealRun-Windows-x64.zip) | 完整解压，打开 `iOSRealRun/iOSRealRun.exe`。 |
+| macOS 15+ · Apple Silicon | [ZIP](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.6/iOSRealRun-macOS-arm64.zip) | 解压后打开 `iOSRealRun.app`。 |
+| Ubuntu 22.04 / 24.04 · x64 | [tar.gz](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.6/iOSRealRun-Linux-x64.tar.gz) | 解压后运行 `iOSRealRun/iOSRealRun`。 |
 
-压缩包自带运行环境和五条示例路线，无需安装 Python。请保留解压后的完整目录。
+压缩包自带运行环境、五条示例路线和六组场地红框，无需安装 Python。请保留解压后的完整目录。
 
-iOS 14–16 通过 USB 连接时，请准备匹配的 Apple 开发者镜像，放置方法见[旧版系统说明](docs/usage.md#ios-14-16-桌面连接)。下载后可按 [SHA-256 校验清单](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.5/SHA256SUMS.txt)核对文件。
+iOS 14–16 通过 USB 连接时，请准备匹配的 Apple 开发者镜像，放置方法见[旧版系统说明](docs/usage.md#ios-14-16-桌面连接)。下载后可按 [SHA-256 校验清单](https://github.com/BixingWu/iOSRealRun/releases/download/v0.2.0-beta.6/SHA256SUMS.txt)核对文件。
 
 macOS 和 Linux 为实验构建，尚未完成 USB 真机回放验证。macOS 应用未签名和公证；Linux 需要桌面环境及 `usbmuxd` 等系统依赖。见 [macOS 使用说明](docs/usage.md#macos)和 [Linux 安装命令](docs/usage.md#linux)。
 

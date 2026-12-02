@@ -57,6 +57,11 @@ jobs:
         run: python .github/ci_check.py python -m pip check
       - name: Run unit tests
         run: python .github/ci_check.py python -m unittest discover -s tests
+      - name: Check Linux map menus with native Qt
+        if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: xcb
+        run: xvfb-run -a python .github/ci_check.py python -m unittest discover -s tests -p test_venue_overlay.py
       - name: Check the desktop app without a device
         run: python .github/ci_check.py python -m iosrealrun --self-test
       - name: Build and test portable package
