@@ -47,17 +47,34 @@ class Venue:
         return [mark.location for mark in self.landmarks]
 
 
+def _has_registered_outline(venue, alignment_dir):
+    if len(venue.outline) < 3:
+        return False
+    try:
+        Registration(venue.landmarks, read_locations(venue, alignment_dir)).ring(venue)
+    except ValueError:
+        return False
+    return True
+
+
+def merge_venues(base, overrides, alignment_dir=None):
+    """Keep usable geometry and route aliases while allowing unfinished venues to improve."""
+    venues = {v.title: v for v in base}
+    for venue in overrides:
+        previous = venues.get(venue.title)
+        if (previous and _has_registered_outline(previous, alignment_dir)
+                and not _has_registered_outline(venue, alignment_dir)):
+            continue
+        if previous and not venue.routes:
+            venue = replace(venue, routes=previous.routes)
+        venues[venue.title] = venue
+    return tuple(venues.values())
+
+
 def load_venues(directory=None):
     if directory is None:
-        venues = {v.title: v for v in load_venues(RESOURCE_ROOT / "assets" / "venues")}
-        for venue in load_venues(config_directory() / "场地参考"):
-            previous = venues.get(venue.title)
-            if previous and not venue.outline:
-                continue
-            if previous and not venue.routes:
-                venue = replace(venue, routes=previous.routes)
-            venues[venue.title] = venue
-        return tuple(venues.values())
+        return merge_venues(load_venues(RESOURCE_ROOT / "assets" / "venues"),
+                            load_venues(config_directory() / "场地参考"))
     folder = Path(directory)
     venues = {}
     for filename in ("index.json", "boundaries.json"):
@@ -98,6 +115,11 @@ class Registration:
         if len(pairs) < 3:
             raise ValueError("至少需要三个已对齐的地标。")
         source, points = zip(*pairs)
+        # Fit in normalized source units so squaring pixel distances stays finite.
+        self.pixel_scale = max(max(abs(s.real), abs(s.imag)) for s in source)
+        if not self.pixel_scale or not math.isfinite(self.pixel_scale):
+            raise ValueError("场地地标坐标需要有限且互不重合。")
+        source = [s / self.pixel_scale for s in source]
         reference_x = _project(points[0], 0)[0]
         world = [complex(reference_x + _wrapped_delta(x, reference_x, TILE_SIZE), y)
                  for x, y in (_project(p, 0) for p in points)]
@@ -108,6 +130,8 @@ class Registration:
         if not longest or max(abs((s * longest.conjugate()).imag) for s in centered) < abs(longest)**2 * .001:
             raise ValueError("请选择分散在场地不同方向的地标。")
         scale = sum(abs(s)**2 for s in centered)
+        if not scale:
+            raise ValueError("请选择分散在场地不同方向的地标。")
         self.factor = sum(s.conjugate() * (w - self.target) for s, w in zip(centered, world)) / scale
         spread = max(abs(w - self.target) for w in world)
         axis = max(world, key=lambda w: abs(w - self.target)) - self.target
@@ -119,7 +143,9 @@ class Registration:
         self.rms_metres = math.sqrt(residual / len(world)) * 40075016.68558 * math.cos(math.radians(latitude)) / TILE_SIZE
 
     def project(self, pixel):
-        point = self.target + (complex(*pixel) - self.origin) * self.factor
+        point = self.target + (complex(*pixel) / self.pixel_scale - self.origin) * self.factor
+        if not math.isfinite(point.real) or not math.isfinite(point.imag):
+            raise ValueError("场地轮廓坐标超出了可计算范围。")
         return _unproject(point.real, point.imag, 0)
 
     def ring(self, venue):

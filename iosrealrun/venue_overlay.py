@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QFileDialog
 
 from iosrealrun.map_picker import TILE_SIZE, _project, _wrapped_delta
 from iosrealrun.map_styles import MAP_STYLES
-from iosrealrun.venue_registration import Registration, load_venues, read_locations
+from iosrealrun.venue_registration import Registration, load_venues, merge_venues, read_locations
 
 
 class VenueOverlay(QPushButton):
@@ -44,10 +44,11 @@ class VenueOverlay(QPushButton):
         try:
             locations = read_locations(venue, self.alignment_dir)
             fit = Registration(venue.landmarks, locations)
+            ring = fit.ring(venue)
         except ValueError:
             return [], "地标待对齐"
         count = sum(p is not None for p in locations)
-        return fit.ring(venue), f"图上估测 · {count} 个地标 · 拟合差 {fit.rms_metres:.1f} 米"
+        return ring, f"图上估测 · {count} 个地标 · 拟合差 {fit.rms_metres:.1f} 米"
 
     def refresh(self, *, fit=False):
         self.ring, self.note = self._geometry(self.selected) if self.selected else ([], "请选择场地")
@@ -106,6 +107,11 @@ class VenueOverlay(QPushButton):
 
     def _build_menu(self):
         menu = self.menu()
+        # Submenus own their menu actions, so QMenu.clear() leaves them alive.
+        for action in menu.actions():
+            submenu = action.menu()
+            if submenu is not None:
+                submenu.deleteLater()
         menu.clear()
         for style, title in MAP_STYLES.items():
             action = menu.addAction(title)
@@ -138,9 +144,11 @@ class VenueOverlay(QPushButton):
         folder = QFileDialog.getExistingDirectory(self, "选择含 boundaries.json 的场地目录")
         if folder:
             available = load_venues(Path(folder))
-            self.entries.update((venue.title, venue) for venue in available)
-            if available:
-                self._choose(next((v for v in available if v.outline), available[0]))
+            self.entries = {v.title: v for v in merge_venues(self.entries.values(), available, self.alignment_dir)}
+            complete = [self.entries[v.title] for v in available
+                        if len(self.entries[v.title].outline) >= 3 and len(self.entries[v.title].landmarks) >= 3]
+            if complete:
+                self._choose(complete[0])
 
     def open_alignment(self):
         from iosrealrun.venue_alignment import AlignmentDialog
