@@ -106,6 +106,11 @@ class VenueOverlay(QPushButton):
 
     def _build_menu(self):
         menu = self.menu()
+        # Submenus own their menu actions, so QMenu.clear() leaves them alive.
+        for action in menu.actions():
+            submenu = action.menu()
+            if submenu is not None:
+                submenu.deleteLater()
         menu.clear()
         for style, title in MAP_STYLES.items():
             action = menu.addAction(title)

@@ -7,9 +7,10 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QApplication, QMenu
 
 from iosrealrun.map_picker import _project, _unproject
 from iosrealrun.paths import BUNDLED_ROUTES, RESOURCE_ROOT
@@ -112,6 +113,30 @@ class VenueOverlayTests(unittest.TestCase):
         self.app.processEvents()
         self.assertFalse(window.canvas.venue_outline)
         self.assertEqual(window.display_points, route)
+
+    def test_rebuilding_map_menu_releases_old_submenus_and_actions(self):
+        venue = example()
+        preview = MapPreview(load_tiles=False)
+        self.addCleanup(preview.close)
+        layer = VenueOverlay(preview, (venue,), self.folder)
+        self.addCleanup(layer.close)
+        layer.select_route(venue.title)
+        layer._build_menu()
+        menu = layer.menu()
+        menus_before = len(menu.findChildren(QMenu))
+        actions_before = len(menu.findChildren(QAction))
+        self.assertGreater(menus_before, 0)
+        for _ in range(30):
+            layer._build_menu()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.app.processEvents()
+            self.assertEqual(len(menu.findChildren(QMenu)), menus_before)
+            self.assertEqual(len(menu.findChildren(QAction)), actions_before)
+        settings = next(a.menu() for a in menu.actions() if a.text() == "红框设置")
+        choose = next(a.menu() for a in settings.actions() if a.text() == "选择场地")
+        choose.actions()[0].trigger()
+        self.assertEqual(layer.selected, venue)
+        self.assertTrue(preview.venue_outline)
 
     def test_missing_venue_data_offers_import_without_disabled_controls(self):
         preview = MapPreview(load_tiles=False, style="plain")
