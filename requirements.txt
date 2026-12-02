@@ -1,5 +1,5 @@
-pymobiledevice3==11.54.0
-PyYAML==6.0.3
+pymobiledevice3==11.66.1
+PyYAML==6.0.4
 geopy==2.5.0
 geographiclib==2.1
 coloredlogs==15.0.1
