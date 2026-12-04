@@ -1180,6 +1180,10 @@ class Desktop(QMainWindow):
 
 
 def self_test(window):
+    from iosrealrun.runtime_security import require_secure_runtime
+
+    if getattr(sys, "frozen", False):
+        require_secure_runtime()
     from mapbox_vector_tile import decode
     from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
     from iosrealrun.desktop_device import Device
@@ -1235,9 +1239,14 @@ def self_test(window):
 def main():
     parser = argparse.ArgumentParser(description="iOSRealRun desktop")
     parser.add_argument("--version", action="version", version=f"iOSRealRun {VERSION}")
+    parser.add_argument("--runtime-report", type=Path, help="write and validate the packaged runtime inventory")
     parser.add_argument("--self-test", action="store_true", help="check Qt, bundled routes and the map picker")
     parser.add_argument("--screenshot", type=Path, help="save the desktop window as a PNG without probing hardware")
     args = parser.parse_args()
+    if args.runtime_report:
+        from iosrealrun.runtime_security import write_runtime_report
+
+        return write_runtime_report(args.runtime_report)
     if sys.platform == "win32":
         from ctypes import windll
 

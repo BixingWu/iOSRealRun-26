@@ -31,6 +31,12 @@ tar -xzf iOSRealRun-Linux-x64.tar.gz
 
 USB 设备通信需要 `usbmuxd` 服务可用。源码版也需要这些系统依赖。其他发行版请安装对应软件包，参考 [pymobiledevice3 安装说明](https://github.com/doronz88/pymobiledevice3/blob/v11.54.0/docs/installation.md)。当前 Linux 包为实验构建，尚未完成 USB 真机回放验证。
 
+### 更新便携版
+
+先正常退出旧程序，把新版完整解压到空目录。迁移自己的 `config.yaml`、`config.local.yaml`、路线、`场地参考`、`DeveloperDiskImage`，并保留旧目录作为回退。旧镜像位于 `_internal/DeveloperDiskImage` 时，可以将该文件夹复制到新版程序旁。
+
+不要整体复制旧 `_internal`：覆盖解压会保留旧依赖目录和 DLL。新版包中的 `runtime-info.json` 记录其实际运行库和依赖版本。维护脚本 `scripts/update_portable.py` 提供暂存、文件校验、目录替换及失败回退，运行前须关闭程序。
+
 ### 下载校验
 
 Release 中的 `SHA256SUMS.txt` 列出了各压缩包的 SHA-256。计算下载文件的校验值并与清单对照：

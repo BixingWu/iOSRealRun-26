@@ -44,7 +44,8 @@ def build_environment():
     return env
 
 
-def include_documentation(directory):
+def include_documentation(directory, runtime_report):
+    shutil.copy2(runtime_report, directory / "runtime-info.json")
     for name in ("LICENSE", "README.md", "CONTRIBUTING.md", "config.example.yaml"):
         shutil.copy2(PROJECT / name, directory)
     shutil.copytree(PROJECT / "LICENSES", directory / "LICENSES")
@@ -69,16 +70,21 @@ def smoke_test(package):
     for name in (native_plugin, offscreen_plugin):
         if not (plugins / name).is_file():
             raise RuntimeError(f"The packaged Qt platform plugin {name} was not found at {plugins}.")
+    runtime_report = package.parent / "runtime-info.json"
+    run([str(executable), "--runtime-report", str(runtime_report)], timeout=30)
     run([str(executable), "--self-test"], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"}, timeout=60)
     if sys.platform == "linux" and shutil.which("xvfb-run"):
         run(["xvfb-run", "-a", str(executable), "--self-test"],
             env={**os.environ, "QT_QPA_PLATFORM": "xcb"}, timeout=60)
+
+    return runtime_report
 
 
 def main():
     machine = sysconfig.get_platform() if sys.platform == "win32" else platform.machine()
     if sys.version_info[:2] != (3, 12) or (sys.platform, machine) not in TARGETS:
         raise SystemExit("Use native Python 3.12 on Windows x64, macOS arm64, or Linux x64.")
+    run([sys.executable, "-m", "iosrealrun.runtime_security"], timeout=30)
     directory_name, filename = TARGETS[sys.platform, machine]
     dist = PROJECT / "dist"
     dist.mkdir(exist_ok=True)
@@ -89,17 +95,17 @@ def main():
 
     archive = directory / f"{APP_NAME}-{filename}"
     package = directory / (f"{APP_NAME}.app" if sys.platform == "darwin" else APP_NAME)
-    smoke_test(package)
+    runtime_report = smoke_test(package)
 
     if sys.platform == "darwin":
         # Ship the documentation beside the signed bundle and preserve framework symlinks.
         payload = directory / "payload" / APP_NAME
         payload.mkdir(parents=True)
         package.rename(payload / package.name)
-        include_documentation(payload)
+        include_documentation(payload, runtime_report)
         run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(payload), str(archive)])
     else:
-        include_documentation(package)
+        include_documentation(package, runtime_report)
         if sys.platform == "win32":
             with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as output:
                 for path in sorted(package.rglob("*")):
