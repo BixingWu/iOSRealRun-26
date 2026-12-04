@@ -18,15 +18,15 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            architecture: x64
+            python_path: ./.venv/Scripts/python.exe
             asset: Windows-x64
             file: iOSRealRun-Windows-x64.zip
           - os: macos-15
-            architecture: arm64
+            python_path: ./.venv/bin/python
             asset: macOS-arm64
             file: iOSRealRun-macOS-arm64.zip
           - os: ubuntu-22.04
-            architecture: x64
+            python_path: ./.venv/bin/python
             asset: Linux-x64
             file: iOSRealRun-Linux-x64.tar.gz
     name: ${{ matrix.asset }}
@@ -38,34 +38,42 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - name: Set up patched Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: '3.12'
-          architecture: ${{ matrix.architecture }}
-          cache: pip
-          cache-dependency-path: |
+          version: '0.13.12'
+          python-version: '3.12.16'
+          activate-environment: true
+          enable-cache: true
+          cache-python: false
+          cache-dependency-glob: |
             requirements.txt
             scripts/requirements-build.txt
+        env:
+          UV_PYTHON_PREFERENCE: only-managed
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/iosrealrun-python
+      - name: Verify runtime security baseline
+        run: ${{ matrix.python_path }} .github/ci_check.py ${{ matrix.python_path }} -m iosrealrun.runtime_security
       - name: Install Linux desktop libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libegl1 libgl1 libfontconfig1 libx11-xcb1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
       - name: Install Python dependencies
-        run: python -m pip install -r scripts/requirements-build.txt
+        run: uv pip install --python ${{ matrix.python_path }} -r scripts/requirements-build.txt
       - name: Check dependencies
-        run: python .github/ci_check.py python -m pip check
+        run: ${{ matrix.python_path }} .github/ci_check.py uv pip check --python ${{ matrix.python_path }}
       - name: Run unit tests
-        run: python .github/ci_check.py python -m unittest discover -s tests
+        run: ${{ matrix.python_path }} .github/ci_check.py ${{ matrix.python_path }} -m unittest discover -s tests
       - name: Check Linux map menus with native Qt
         if: runner.os == 'Linux'
         env:
           QT_QPA_PLATFORM: xcb
-        run: xvfb-run -a python .github/ci_check.py python -m unittest discover -s tests -p test_venue_overlay.py
+        run: xvfb-run -a ${{ matrix.python_path }} .github/ci_check.py ${{ matrix.python_path }} -m unittest discover -s tests -p test_venue_overlay.py
       - name: Check the desktop app without a device
-        run: python .github/ci_check.py python -m iosrealrun --self-test
+        run: ${{ matrix.python_path }} .github/ci_check.py ${{ matrix.python_path }} -m iosrealrun --self-test
       - name: Build and test portable package
-        run: python .github/ci_check.py python scripts/build_portable.py
+        run: ${{ matrix.python_path }} .github/ci_check.py ${{ matrix.python_path }} scripts/build_portable.py
       - name: Upload portable package
         uses: actions/upload-artifact@v6
         with:
